@@ -436,7 +436,10 @@ function bindPopup(e, context, writable) {
         '<button class="save col6 major" type="submit">Save</button>' +
         '<button class="minor col6 cancel">Cancel</button>' +
         '</div>' +
-        '<button class="col6 text-right pad0 delete-invert"><span class="fa-solid fa-trash"></span> Delete feature</button></div>'
+        '<div class="col6 text-right pad0">' +
+        '<button type="button" class="duplicate-feature" title="Duplicate this feature"><span class="fa-solid fa-copy"></span></button>' +
+        '<button type="button" class="delete-invert" title="Delete this feature"><span class="fa-solid fa-trash"></span></button>' +
+        '</div></div>'
       : '') +
     '</form>';
 

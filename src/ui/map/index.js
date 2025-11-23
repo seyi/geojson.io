@@ -42,6 +42,8 @@ const dummyGeojson = {
 module.exports = function (context, readonly) {
   writable = !readonly;
 
+  const flash = require('../flash');
+
   // keyboard shortcuts
   const keybinding = d3
     .keybinding('map')
@@ -75,6 +77,48 @@ module.exports = function (context, readonly) {
       if (!editing) {
         context.Draw.changeMode('draw_circle');
       }
+    })
+    // Undo: Ctrl+Z / Cmd+Z
+    .on('⌘+z', () => {
+      if (context.history && context.history.canUndo()) {
+        context.history.undo();
+        flash(context.container, 'Undo').classed('success', true);
+      }
+      d3.event.preventDefault();
+    })
+    // Redo: Ctrl+Y / Cmd+Y or Ctrl+Shift+Z / Cmd+Shift+Z
+    .on('⌘+y', () => {
+      if (context.history && context.history.canRedo()) {
+        context.history.redo();
+        flash(context.container, 'Redo').classed('success', true);
+      }
+      d3.event.preventDefault();
+    })
+    .on('⌘+⇧+z', () => {
+      if (context.history && context.history.canRedo()) {
+        context.history.redo();
+        flash(context.container, 'Redo').classed('success', true);
+      }
+      d3.event.preventDefault();
+    })
+    // Copy: Ctrl+C / Cmd+C (copy all features when not in edit mode)
+    .on('⌘+c', () => {
+      if (!editing && context.clipboard) {
+        const mapData = context.data.get('map');
+        if (mapData.features && mapData.features.length > 0) {
+          context.clipboard.copy(mapData.features);
+        } else {
+          flash(context.container, 'No features to copy');
+        }
+      }
+      d3.event.preventDefault();
+    })
+    // Paste: Ctrl+V / Cmd+V
+    .on('⌘+v', () => {
+      if (!editing && context.clipboard && context.clipboard.hasFeatures()) {
+        context.clipboard.paste();
+      }
+      d3.event.preventDefault();
     });
 
   d3.select(document).call(keybinding);
@@ -237,10 +281,23 @@ module.exports = function (context, readonly) {
         );
       };
 
+      // Store original data when entering edit mode for comparison
+      let originalEditData = null;
+
+      // Check if features have changed during edit
+      const hasEditChanges = () => {
+        if (!originalEditData) return false;
+        const currentFC = context.Draw.getAll();
+        const currentFeatures = JSON.stringify(stripIds(currentFC.features));
+        const originalFeatures = JSON.stringify(originalEditData.features);
+        return currentFeatures !== originalFeatures;
+      };
+
       // handle save or cancel from edit mode
       d3.selectAll('.mapboxgl-draw-actions-btn').on('click', function () {
         const target = d3.select(this);
         const isSaveButton = target.classed('mapboxgl-draw-actions-btn_save');
+
         if (isSaveButton) {
           const FC = context.Draw.getAll();
           context.data.set(
@@ -252,8 +309,21 @@ module.exports = function (context, readonly) {
             },
             'map'
           );
+          flash(context.container, 'Changes saved').classed('success', true);
+        } else {
+          // Cancel button - confirm if there are changes
+          if (hasEditChanges()) {
+            if (
+              !confirm(
+                'You have unsaved changes. Are you sure you want to discard them?'
+              )
+            ) {
+              return;
+            }
+          }
         }
 
+        originalEditData = null;
         exitEditMode();
       });
 
@@ -265,6 +335,13 @@ module.exports = function (context, readonly) {
       // enter edit mode
       d3.selectAll('.mapbox-gl-draw_edit').on('click', () => {
         editing = true;
+
+        // Store original data for comparison
+        const currentData = context.data.get('map');
+        originalEditData = {
+          features: JSON.parse(JSON.stringify(currentData.features))
+        };
+
         // hide the edit button and draw tools
         d3.select('.edit-control').style('display', 'none');
         d3.select('.mapboxgl-ctrl-group:nth-child(3)').style('display', 'none');
@@ -286,10 +363,15 @@ module.exports = function (context, readonly) {
         d3.selectAll('.mapboxgl-marker').style('display', 'none');
 
         // import the current data into draw for editing
-        const featureIds = context.Draw.add(context.data.get('map'));
+        const featureIds = context.Draw.add(currentData);
         context.Draw.changeMode('simple_select', {
           featureIds
         });
+
+        flash(
+          context.container,
+          'Edit mode: modify geometries, then Save or Cancel'
+        );
       });
     }
 

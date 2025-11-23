@@ -42,6 +42,8 @@ initializeMapboxAnalytics({
 const ui = require('./ui'),
   map = require('./ui/map'),
   data = require('./core/data'),
+  history = require('./core/history'),
+  clipboard = require('./core/clipboard'),
   loader = require('./core/loader'),
   router = require('./core/router'),
   recovery = require('./core/recovery'),
@@ -66,10 +68,20 @@ function geojsonIO() {
   context.storage = store;
   context.map = map(context);
   context.data = data(context);
+  context.history = history(context);
+  context.clipboard = clipboard(context);
   context.dispatch.on('route', loader(context));
   context.repo = repo(context);
   context.router = router(context);
   context.user = user(context);
+
+  // Initialize history and track changes
+  context.dispatch.on('change.history', ({ obj, source }) => {
+    // Don't track history for history operations or non-map changes
+    if (source === 'history' || !obj.map) return;
+    context.history.push({ map: obj.map });
+  });
+
   return context;
 }
 

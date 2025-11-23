@@ -1,4 +1,4 @@
-const shpwrite = require('shp-write'),
+const shpwrite = require('@mapbox/shp-write'),
   clone = require('clone'),
   geojson2dsv = require('geojson2dsv'),
   topojson = require('topojson-server'),
@@ -330,11 +330,41 @@ module.exports = function fileBar(context) {
     );
   }
 
-  function downloadShp() {
+  async function downloadShp() {
     if (d3.event) d3.event.preventDefault();
     d3.select('.map').classed('loading', true);
+
+    const geojsonData = context.data.get('map');
+
+    // Check if there are features to export
+    if (!geojsonData.features || geojsonData.features.length === 0) {
+      flash(context.container, 'No features to export');
+      d3.select('.map').classed('loading', false);
+      return;
+    }
+
     try {
-      shpwrite.download(context.data.get('map'));
+      const options = {
+        folder: 'layers',
+        outputType: 'blob',
+        compression: 'DEFLATE'
+      };
+
+      const blob = await shpwrite.zip(geojsonData, options);
+      const fileMeta = context.data.get('meta');
+      const filename =
+        fileMeta && fileMeta.name
+          ? fileMeta.name.replace(/\.(geojson|json)$/i, '.zip')
+          : 'map.zip';
+
+      saveAs(blob, filename);
+      flash(context.container, 'Shapefile exported successfully').classed(
+        'success',
+        true
+      );
+    } catch (err) {
+      console.error('Shapefile export error:', err);
+      flash(context.container, 'Error exporting shapefile: ' + err.message);
     } finally {
       d3.select('.map').classed('loading', false);
     }

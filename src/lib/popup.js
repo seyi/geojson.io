@@ -14,6 +14,8 @@ module.exports = function (context) {
 
     sel.selectAll('.delete-invert').on('click', removeFeature);
 
+    sel.selectAll('.duplicate-feature').on('click', duplicateFeature);
+
     function clickClose() {
       e.target._onClose();
     }
@@ -26,6 +28,66 @@ module.exports = function (context) {
 
       // hide the popup
       e.target._onClose();
+    }
+
+    function duplicateFeature() {
+      const clone = require('clone');
+      const data = context.data.get('map');
+      const feature = data.features[id];
+
+      // Deep clone the feature
+      const duplicated = clone(feature, false);
+
+      // Offset the geometry slightly to make it visible
+      const offset = 0.001; // ~100m at equator
+      duplicated.geometry = offsetGeometry(duplicated.geometry, offset);
+
+      // Add to features array
+      data.features.push(duplicated);
+
+      context.data.set({ map: data }, 'popup');
+
+      // Show feedback
+      const flash = require('../ui/flash');
+      flash(context.container, 'Feature duplicated').classed('success', true);
+
+      // hide the popup
+      e.target._onClose();
+    }
+
+    function offsetGeometry(geometry, offset) {
+      const clone = require('clone');
+      const cloned = clone(geometry, false);
+
+      const offsetCoords = (coords) => [coords[0] + offset, coords[1] + offset];
+
+      switch (cloned.type) {
+        case 'Point':
+          cloned.coordinates = offsetCoords(cloned.coordinates);
+          break;
+        case 'MultiPoint':
+        case 'LineString':
+          cloned.coordinates = cloned.coordinates.map(offsetCoords);
+          break;
+        case 'MultiLineString':
+        case 'Polygon':
+          cloned.coordinates = cloned.coordinates.map((ring) =>
+            ring.map(offsetCoords)
+          );
+          break;
+        case 'MultiPolygon':
+          cloned.coordinates = cloned.coordinates.map((polygon) =>
+            polygon.map((ring) => ring.map(offsetCoords))
+          );
+          break;
+        case 'GeometryCollection':
+          cloned.geometries = cloned.geometries.map((g) =>
+            offsetGeometry(g, offset)
+          );
+          break;
+      }
+
+      return cloned;
     }
 
     function losslessNumber(x) {
